@@ -35,8 +35,6 @@ def save_state(sent: set[str]) -> None:
         json.dumps(payload, ensure_ascii=False, indent=2) + "\n",
         encoding="utf-8",
     )
-
-
 def fetch_html(url: str) -> str:
     req = urllib.request.Request(
         url,
@@ -91,12 +89,11 @@ def main() -> None:
     page_html = fetch_html(TARGET_URL)
     codes = extract_codes(page_html)
 
-    new_codes = [c for c in codes if c not in sent]
-    if not new_codes:
-        print("No new codes found.")
+    if not codes:
+        print("No codes found.")
         return
 
-    lines = "\n".join(f"- {c}" for c in new_codes)
+    lines = "\n".join(f"- {c}" for c in codes)
     msg = (
         "Новый промокод в фк мобайл\n"
         f"{MENTIONS}\n"
@@ -105,9 +102,9 @@ def main() -> None:
     )
 
     send_telegram_message(token, chat_id, msg)
-    sent.update(new_codes)
+    sent.update(codes)
     save_state(sent)
-    print(f"Sent {len(new_codes)} code(s): {new_codes}")
+    print(f"Sent {len(codes)} code(s): {codes}")
 
 
 if __name__ == "__main__":
