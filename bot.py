@@ -10,6 +10,8 @@ STATE_FILE = Path("seen_codes.json")
 TARGET_URL = "https://russes.shop/ea-promo"
 REDEEM_URL = "https://redeem.fcm.ea.com/"
 
+MENTIONS = "@Fchanges @Merkyri66 @Marmok666 @BYK3N"
+
 STOP_WORDS = {
     "RUSSES", "SHOP", "MOBILE", "REDEEM", "FCMOBILE", "EASPORTS",
     "CURRENCY", "RESOURCES", "SPECIAL", "ACTIVE", "CODES", "DRAFT",
@@ -96,10 +98,12 @@ def main() -> None:
 
     lines = "\n".join(f"- {c}" for c in new_codes)
     msg = (
-        "FC Mobile | Новые промокоды:\n"
+        "Новый промокод в фк мобайл\n"
+        f"{MENTIONS}\n"
         f"{lines}\n\n"
         f"Активировать: {REDEEM_URL}"
     )
+
     send_telegram_message(token, chat_id, msg)
     sent.update(new_codes)
     save_state(sent)
