@@ -7,19 +7,17 @@ import urllib.request
 from pathlib import Path
 
 STATE_FILE = Path("seen_codes.json")
-REDEEM_URL = "https://russes.shop/ea-promo"
+TARGET_URL = "https://russes.shop/ea-promo"
+REDEEM_URL = "https://redeem.fcm.ea.com/"
 
-# Укажите точную ссылку на страницу с кодами с вашего скриншота
-TARGET_URL = "https://russes.shop/"
-
-# Слова в верхнем регистре, которые встречаются в верстке и НЕ являются кодами
 STOP_WORDS = {
-    "RUSSES", "SHOP", "MOBILE", "REDEEM", "FCMOBILE",
-    "EASPORTS", "HTTPS", "HTTP", "HTML", "BODY", "HEAD",
-    "SCRIPT", "STYLE", "CLASS", "BUTTON", "INPUT", "ACTIVE",
+    "RUSSES", "SHOP", "MOBILE", "REDEEM", "FCMOBILE", "EASPORTS",
+    "CURRENCY", "RESOURCES", "SPECIAL", "ACTIVE", "CODES", "DRAFT",
+    "REWARD", "REWARDS", "PROFILE", "SUPPORT", "PROMOCODE", "PROMO",
+    "HTTPS", "HTTP", "HTML", "BODY", "HEAD", "SCRIPT", "STYLE",
 }
 
-CODE_PATTERN = re.compile(r"\b[A-Z0-9]{7,20}\b")
+CODE_PATTERN = re.compile(r"\b[A-Z0-9]{6,18}\b")
 
 
 def load_state() -> set[str]:
@@ -48,20 +46,19 @@ def fetch_html(url: str) -> str:
         return resp.read().decode("utf-8", errors="replace")
 
 
-def extract_codes_from_page(raw_html: str) -> list[str]:
-    # Вырезаем скрипты и стили, чтобы не ловить технические слова из JS/CSS
+def extract_codes(raw_html: str) -> list[str]:
     cleaned = re.sub(r"<(script|style)[^>]*>.*?</\1>", " ", raw_html, flags=re.DOTALL | re.IGNORECASE)
-    # Убираем HTML-теги и декодируем сущности
     text = html.unescape(re.sub(r"<[^>]+>", " ", cleaned))
 
-    # Берем блок вокруг "Активные коды", если он есть на странице
-    marker = re.search(r"Активные коды", text, re.IGNORECASE)
+    marker = re.search(r"Активные\s+коды", text, re.IGNORECASE)
     if marker:
-        text = text[marker.start(): marker.start() + 2500]
+        text = text[marker.start(): marker.start() + 2000]
 
     found: list[str] = []
     for match in CODE_PATTERN.findall(text):
         if match in STOP_WORDS or match.isdigit():
+            continue
+        if not re.search(r"[A-Z]", match):
             continue
         if match not in found:
             found.append(match)
@@ -90,23 +87,23 @@ def main() -> None:
 
     sent = load_state()
     page_html = fetch_html(TARGET_URL)
-    codes = extract_codes_from_page(page_html)
+    codes = extract_codes(page_html)
 
     new_codes = [c for c in codes if c not in sent]
-
-    for code in new_codes:
-        msg = (
-            f"Новый промокод FC Mobile: {code}\n"
-            f"Активировать: {REDEEM_URL}"
-        )
-        send_telegram_message(token, chat_id, msg)
-        sent.add(code)
-
-    if new_codes:
-        save_state(sent)
-        print(f"Sent {len(new_codes)} new code(s): {new_codes}")
-    else:
+    if not new_codes:
         print("No new codes found.")
+        return
+
+    lines = "\n".join(f"- {c}" for c in new_codes)
+    msg = (
+        "FC Mobile | Новые промокоды:\n"
+        f"{lines}\n\n"
+        f"Активировать: {REDEEM_URL}"
+    )
+    send_telegram_message(token, chat_id, msg)
+    sent.update(new_codes)
+    save_state(sent)
+    print(f"Sent {len(new_codes)} code(s): {new_codes}")
 
 
 if __name__ == "__main__":
