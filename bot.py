@@ -62,12 +62,14 @@ def extract_codes(raw_html: str) -> list[str]:
     text = html.unescape(re.sub(r"<[^>]+>", "\n", cleaned))
     text = re.sub(r"[ \t]+", " ", text)
 
-    # Старт от заголовка активного списка, если он есть
-    start = re.search(r"(?:active|live|current)\s+(?:fc\s+mobile\s+)?(?:redeem\s+)?codes?", text, re.IGNORECASE)
+    start = re.search(
+        r"(?:active|live|current)\s+(?:fc\s+mobile\s+)?(?:redeem\s+)?codes?",
+        text,
+        re.IGNORECASE,
+    )
     if start:
         text = text[start.start():]
 
-    # Жёсткая обрезка до просрочки и инструкции
     cut_positions = []
     for pat in CUT_MARKERS:
         m = re.search(pat, text, re.IGNORECASE)
@@ -81,7 +83,6 @@ def extract_codes(raw_html: str) -> list[str]:
         line = line.strip()
         if not line or len(line) > 40:
             continue
-        # Отсекаем строки с пометкой expired/live в тексте, если они всё же попали
         if re.search(r"\b(expired|inactive|redeemed)\b", line, re.IGNORECASE):
             continue
         for match in CODE_PATTERN.findall(line):
@@ -89,7 +90,6 @@ def extract_codes(raw_html: str) -> list[str]:
                 continue
             if not re.search(r"[A-Z]", match):
                 continue
-            # Отсекаем целые слова-предложения длиной > 14 без цифр (часто «сочинение»/заголовки)
             if match.isalpha() and len(match) > 14:
                 continue
             if match not in found:
@@ -103,6 +103,7 @@ def send_telegram_message(token: str, chat_id: str, text: str) -> None:
         {
             "chat_id": chat_id,
             "text": text,
+            "parse_mode": "HTML",
             "disable_web_page_preview": "true",
         }
     ).encode("utf-8")
@@ -128,12 +129,10 @@ def main() -> None:
     lines = "\n".join(f"- <code>{html.escape(c)}</code>" for c in codes)
     msg = (
         "Новый промокод в фк мобайл\n"
-        f"{MENTIONS}\n"
+        f"{html.escape(MENTIONS)}\n"
         f"{lines}\n\n"
-        f"Активировать: {REDEEM_URL}"
+        f"Активировать: {html.escape(REDEEM_URL)}"
     )
-)
-
 
     send_telegram_message(token, chat_id, msg)
     sent.update(codes)
