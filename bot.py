@@ -125,13 +125,15 @@ def main() -> None:
         print("No codes found.")
         return
 
-    lines = "\n".join(f"- {c}" for c in codes)
+    lines = "\n".join(f"- <code>{html.escape(c)}</code>" for c in codes)
     msg = (
         "Новый промокод в фк мобайл\n"
         f"{MENTIONS}\n"
         f"{lines}\n\n"
         f"Активировать: {REDEEM_URL}"
     )
+)
+
 
     send_telegram_message(token, chat_id, msg)
     sent.update(codes)
