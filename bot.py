@@ -9,17 +9,21 @@ from pathlib import Path
 STATE_FILE = Path("seen_codes.json")
 TARGET_URL = "https://fcmobileforum.com/fcmobile-redeem-codes"
 REDEEM_URL = "https://redeem.fcm.ea.com/"
-
 MENTIONS = "@Fchanges @Merkyri66 @Marmok666 @BYK3N"
 
-STOP_WORDS = {
-    "RUSSES", "SHOP", "MOBILE", "REDEEM", "FCMOBILE", "EASPORTS",
-    "CURRENCY", "RESOURCES", "SPECIAL", "ACTIVE", "CODES", "DRAFT",
-    "REWARD", "REWARDS", "PROFILE", "SUPPORT", "PROMOCODE", "PROMO",
-    "HTTPS", "HTTP", "HTML", "BODY", "HEAD", "SCRIPT", "STYLE","FORTNITE",
-}
+# Границы, после которых начинается просрочка или «сочинение»
+CUT_MARKERS = (
+    r"expired\s+codes?",
+    r"expired\b",
+    r"inactive\s+codes?",
+    r"how\s+to\s+redeem",
+    r"redeem\s+codes?\s+faq",
+    r"frequently\s+asked",
+    r"истекш\w*",
+    r"как\s+активировать",
+)
 
-CODE_PATTERN = re.compile(r"\b[A-Z0-9]{6,18}\b")
+CODE_PATTERN = re.compile(r"\b[A-Z0-9]{5,18}\b")
 
 
 def load_state() -> set[str]:
@@ -35,6 +39,8 @@ def save_state(sent: set[str]) -> None:
         json.dumps(payload, ensure_ascii=False, indent=2) + "\n",
         encoding="utf-8",
     )
+
+
 def fetch_html(url: str) -> str:
     req = urllib.request.Request(
         url,
@@ -47,21 +53,47 @@ def fetch_html(url: str) -> str:
 
 
 def extract_codes(raw_html: str) -> list[str]:
-    cleaned = re.sub(r"<(script|style)[^>]*>.*?</\1>", " ", raw_html, flags=re.DOTALL | re.IGNORECASE)
-    text = html.unescape(re.sub(r"<[^>]+>", " ", cleaned))
+    cleaned = re.sub(
+        r"<(script|style|nav|footer|header|aside)[^>]*>.*?</\1>",
+        " ",
+        raw_html,
+        flags=re.DOTALL | re.IGNORECASE,
+    )
+    text = html.unescape(re.sub(r"<[^>]+>", "\n", cleaned))
+    text = re.sub(r"[ \t]+", " ", text)
 
-    marker = re.search(r"Активные\s+коды", text, re.IGNORECASE)
-    if marker:
-        text = text[marker.start(): marker.start() + 2000]
+    # Старт от заголовка активного списка, если он есть
+    start = re.search(r"(?:active|live|current)\s+(?:fc\s+mobile\s+)?(?:redeem\s+)?codes?", text, re.IGNORECASE)
+    if start:
+        text = text[start.start():]
+
+    # Жёсткая обрезка до просрочки и инструкции
+    cut_positions = []
+    for pat in CUT_MARKERS:
+        m = re.search(pat, text, re.IGNORECASE)
+        if m and m.start() > 50:
+            cut_positions.append(m.start())
+    if cut_positions:
+        text = text[: min(cut_positions)]
 
     found: list[str] = []
-    for match in CODE_PATTERN.findall(text):
-        if match in STOP_WORDS or match.isdigit():
+    for line in text.splitlines():
+        line = line.strip()
+        if not line or len(line) > 40:
             continue
-        if not re.search(r"[A-Z]", match):
+        # Отсекаем строки с пометкой expired/live в тексте, если они всё же попали
+        if re.search(r"\b(expired|inactive|redeemed)\b", line, re.IGNORECASE):
             continue
-        if match not in found:
-            found.append(match)
+        for match in CODE_PATTERN.findall(line):
+            if match.isdigit():
+                continue
+            if not re.search(r"[A-Z]", match):
+                continue
+            # Отсекаем целые слова-предложения длиной > 14 без цифр (часто «сочинение»/заголовки)
+            if match.isalpha() and len(match) > 14:
+                continue
+            if match not in found:
+                found.append(match)
     return found
 
 
