@@ -7,7 +7,7 @@ import urllib.request
 from pathlib import Path
 
 STATE_FILE = Path("seen_codes.json")
-TARGET_URL = "https://russes.shop/ea-promo"
+TARGET_URL = "https://fcmobileforum.com/fcmobile-redeem-codes"
 REDEEM_URL = "https://redeem.fcm.ea.com/"
 
 MENTIONS = "@Fchanges @Merkyri66 @Marmok666 @BYK3N"
